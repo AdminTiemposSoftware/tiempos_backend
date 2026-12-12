@@ -83,7 +83,15 @@ def create_winner(
         settings.winner_create,
         "Winner creation stored procedure not configured"
     )
-    params = _get_payload(request, payload)
+    params = dict(_get_payload(request, payload))
+    is_reventado = params.get("is_reventado", False)
+    if payload is None and isinstance(is_reventado, str):
+        # Query parameters arrive as strings; pass a boolean to SQL Server BIT.
+        boolean_values = {"true": True, "false": False, "1": True, "0": False}
+        is_reventado = boolean_values.get(is_reventado.lower())
+    if not isinstance(is_reventado, bool):
+        raise HTTPException(status_code=400, detail="is_reventado must be a boolean")
+    params["is_reventado"] = is_reventado
     rows = _call_proc(proc_name, params)
     return {"items": rows}
 

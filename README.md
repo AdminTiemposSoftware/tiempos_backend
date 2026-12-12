@@ -30,6 +30,19 @@
 - PUT /branch/{branch_id}
 - DELETE /branch/{branch_id}
 
+## Winner creation
+
+POST `/winner` accepts the normal position ID and a boolean `is_reventado`:
+
+```json
+{"position_id": 123, "number": 42, "date": "2026-12-11", "is_reventado": true}
+```
+
+Omitting `is_reventado` defaults to `false`. JSON values must be booleans;
+query parameter requests also accept `true`, `false`, `1`, or `0`. The API
+passes the boolean to the configured winner creation procedure as SQL Server
+BIT. Deploy the updated `dbo.sp_create_winner` before using this API change.
+
 ## MSSQL connection string
 Example for ODBC Driver 17:
 DATABASE_URL=mssql+pyodbc://USER:PASSWORD@SERVER:1433/DBNAME?driver=ODBC+Driver+17+for+SQL+Server
