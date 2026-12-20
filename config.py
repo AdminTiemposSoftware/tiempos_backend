@@ -63,7 +63,7 @@ class Settings(BaseSettings):
     prohibited_delete_by_branch: str | None = None
     prohibited_delete_by_draw_schedule: str | None = None
     prohibited_by_banking_id: str | None = None
-    prohibited_by_branch_id: str | None = None
+    prohibited_by_branch: str | None = None
     prohibited_by_branch_global: str | None = None
     prohibited_draw_schedule_branch_create: str | None = None
     prohibited_create_by_branch: str | None = None
