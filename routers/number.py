@@ -107,9 +107,9 @@ def get_prohibited_by_banking_id(banking_id: str, request: Request) -> dict:
     return {"items": rows}
 
 @router.get("/prohibited/by-branch/{branch_id}")
-def get_prohibited_by_branch_id(branch_id: str, request: Request) -> dict:
+def get_prohibited_by_branch(branch_id: str, request: Request) -> dict:
     _require_auth(request)
-    proc_name = _get_proc(settings.prohibited_by_branch_id, "Prohibited by branch ID stored procedure not configured")
+    proc_name = _get_proc(settings.prohibited_by_branch, "Prohibited by branch ID stored procedure not configured")
     params = dict(request.query_params)
     params.setdefault("branch_id", branch_id)
     rows = _call_proc(proc_name, params)
@@ -185,6 +185,23 @@ def create_prohibited_by_draw_schedule_branch(request: Request, payload: dict[st
     params = _get_payload(request, payload)
     rows = _call_proc(proc_name, params)
     return {"items": rows}
+
+
+@router.put("/prohibited/by-draw-schedule-branch/{prohibited_draw_schedule_branch_id}")
+def update_prohibited_by_draw_schedule_branch(
+    prohibited_draw_schedule_branch_id: str,
+    request: Request,
+    payload: dict[str, object] = Body(...),
+) -> dict:
+    _require_auth(request)
+    proc_name = _get_proc(
+        settings.prohibited_update_draw_schedule_branch,
+        "Prohibited by branch and draw update stored procedure not configured",
+    )
+    params = _get_payload(request, payload)
+    params["prohibited_draw_schedule_branch_id"] = prohibited_draw_schedule_branch_id
+    _call_proc(proc_name, params)
+    return {"items": []}
 
 
 @router.delete("/prohibited/by-draw-schedule-branch/{draw_schedule_id}/{branch_id}/{prohibited_id}")
