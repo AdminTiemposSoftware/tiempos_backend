@@ -35,6 +35,41 @@ def _get_payload(request: Request, payload: dict[str, object] | None) -> dict[st
         raise HTTPException(status_code=400, detail="Payload is required")
     return params
 
+
+def _get_bulk_prohibited_params(payload: dict[str, object]) -> dict[str, object]:
+    if isinstance(payload.get("banking_id"), bool) or isinstance(payload.get("number"), bool):
+        raise HTTPException(status_code=400, detail="banking_id and number must be valid integers")
+    try:
+        banking_id = int(payload.get("banking_id"))
+        number = int(payload.get("number"))
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=400, detail="banking_id and number must be valid integers") from None
+
+    if banking_id <= 0:
+        raise HTTPException(status_code=400, detail="banking_id must be a positive integer")
+    if number < 0 or number > 99:
+        raise HTTPException(status_code=400, detail="number must be between 0 and 99")
+
+    flags = ("can_sell_after_amount", "by_amount", "by_percentage")
+    if any(not isinstance(payload.get(flag), bool) for flag in flags):
+        raise HTTPException(status_code=400, detail="Prohibited number flags must be boolean values")
+
+    amount = _to_decimal_str(payload.get("amount"), "amount")
+    starter = _to_decimal_str(payload.get("starter"), "starter")
+    if Decimal(amount) < 0 or Decimal(starter) < 0:
+        raise HTTPException(status_code=400, detail="amount and starter must be non-negative")
+
+    return {
+        "banking_id": banking_id,
+        "number": number,
+        "amount": amount,
+        "starter": starter,
+        "canSellAfterAmount": payload["can_sell_after_amount"],
+        "by_amount": payload["by_amount"],
+        "by_percentage": payload["by_percentage"],
+    }
+
+
 @router.get("/by-draw-schedule/{draw_schedule_id}/{branch_id}")
 def get_numbers_by_draw_schedule(draw_schedule_id: str, branch_id: str, request: Request) -> dict:
     _require_auth(request)
@@ -80,6 +115,116 @@ def get_prohibited_by_branch_id(branch_id: str, request: Request) -> dict:
     rows = _call_proc(proc_name, params)
     return {"items": rows}
 
+
+@router.post("/prohibited/by-branch/{branch_id}")
+def create_prohibited_by_branch(
+    branch_id: str,
+    request: Request,
+    payload: dict[str, object] = Body(...),
+) -> dict:
+    _require_auth(request)
+    proc_name = _get_proc(
+        settings.prohibited_create_by_branch,
+        "Bulk prohibited by branch create stored procedure not configured",
+    )
+    try:
+        parsed_branch_id = int(branch_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="branch_id must be a valid integer") from None
+    if parsed_branch_id <= 0:
+        raise HTTPException(status_code=400, detail="branch_id must be a positive integer")
+
+    params = _get_bulk_prohibited_params(_get_payload(request, payload))
+    params["branch_id"] = parsed_branch_id
+    return {"items": _call_proc(proc_name, params)}
+
+
+@router.post("/prohibited/by-draw-schedule/{draw_schedule_id}")
+def create_prohibited_by_draw_schedule(
+    draw_schedule_id: str,
+    request: Request,
+    payload: dict[str, object] = Body(...),
+) -> dict:
+    _require_auth(request)
+    proc_name = _get_proc(
+        settings.prohibited_create_by_draw_schedule,
+        "Bulk prohibited by draw schedule create stored procedure not configured",
+    )
+    try:
+        parsed_draw_schedule_id = int(draw_schedule_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="draw_schedule_id must be a valid integer") from None
+    if parsed_draw_schedule_id <= 0:
+        raise HTTPException(status_code=400, detail="draw_schedule_id must be a positive integer")
+
+    params = _get_bulk_prohibited_params(_get_payload(request, payload))
+    params["draw_schedule_id"] = parsed_draw_schedule_id
+    return {"items": _call_proc(proc_name, params)}
+
+
+@router.get("/prohibited/by-branch-global/{branch_id}")
+def get_prohibited_by_branch_global(branch_id: str, request: Request) -> dict:
+    _require_auth(request)
+    proc_name = _get_proc(
+        settings.prohibited_by_branch_global,
+        "Global prohibited by branch ID stored procedure not configured",
+    )
+    params = dict(request.query_params)
+    params.setdefault("branch_id", branch_id)
+    rows = _call_proc(proc_name, params)
+    return {"items": rows}
+
+
+@router.post("/prohibited/by-draw-schedule-branch")
+def create_prohibited_by_draw_schedule_branch(request: Request, payload: dict[str, object] = Body(...)) -> dict:
+    _require_auth(request)
+    proc_name = _get_proc(
+        settings.prohibited_draw_schedule_branch_create,
+        "Prohibited by branch and draw create stored procedure not configured",
+    )
+    params = _get_payload(request, payload)
+    rows = _call_proc(proc_name, params)
+    return {"items": rows}
+
+
+@router.delete("/prohibited/by-draw-schedule-branch/{draw_schedule_id}/{branch_id}/{prohibited_id}")
+def delete_prohibited_from_draw(
+    branch_id: str, draw_schedule_id: str, prohibited_id: str, request: Request
+) -> dict:
+    _require_auth(request)
+    proc_name = _get_proc(
+        settings.prohibited_delete_by_draw_schedule_branch,
+        "Prohibited by draw schedule branch delete stored procedure not configured",
+    )
+    _call_proc(proc_name, {
+        "prohibited_id": prohibited_id,
+        "branch_id": branch_id,
+        "draw_schedule_id": draw_schedule_id,
+    })
+    return {"items": []}
+
+
+@router.delete("/prohibited/by-branch/{branch_id}/{number}")
+def delete_prohibited_from_branch(branch_id: str, number: str, request: Request) -> dict:
+    _require_auth(request)
+    proc_name = _get_proc(
+        settings.prohibited_delete_by_branch,
+        "Prohibited by branch delete stored procedure not configured",
+    )
+    _call_proc(proc_name, {"branch_id": branch_id, "number": number})
+    return {"items": []}
+
+@router.delete("/prohibited/by-draw-schedule/{draw_schedule_id}/{number}")
+def delete_prohibited_from_draw_schedule(draw_schedule_id: str, number: str, request: Request) -> dict:
+    _require_auth(request)
+    proc_name = _get_proc(
+        settings.prohibited_delete_by_draw_schedule,
+        "Prohibited by draw schedule delete stored procedure not configured",
+    )
+    _call_proc(proc_name, {"draw_schedule_id": draw_schedule_id, "number": number})
+    return {"items": []}
+
+
 @router.delete("/prohibited/{banking_id}/{number_id}")
 def delete_prohibited(request: Request, banking_id: str, number_id: str) -> dict:
     _require_auth(request)
@@ -89,26 +234,6 @@ def delete_prohibited(request: Request, banking_id: str, number_id: str) -> dict
     params.setdefault("number_id", number_id)
     _call_proc(proc_name, params)
     return {"items": []}
-
-@router.get("/prohibited/filtered")
-def get_prohibited_filtered(date_from: str, date_to: str, branches: str, request: Request) -> dict:
-    _require_auth(request)
-    proc_name = _get_proc(settings.prohibited_filtered, "Prohibited filtered stored procedure not configured")
-    params = {
-        "date_from": date_from,
-        "date_to": date_to
-    }
-    branches_list = [(int(x),) for x in branches.split(",")]
-    table_params = [
-        {
-            "param": "branches",
-            "type": "dbo.id_list",
-            "columns": ["id"],
-            "rows": branches_list
-        }
-    ]
-    rows = call_stored_proc_table_vars(proc_name, params, table_params)
-    return {"items": rows}
 
 
 @routerOperations.get("/")
