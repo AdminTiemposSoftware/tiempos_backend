@@ -58,6 +58,7 @@ class Settings(BaseSettings):
 
     prohibited_create: str | None = None
     prohibited_update: str | None = None
+    prohibited_update_draw_schedule_branch: str | None = None
     prohibited_delete: str | None = None
     prohibited_delete_by_draw_schedule_branch: str | None = None
     prohibited_delete_by_branch: str | None = None

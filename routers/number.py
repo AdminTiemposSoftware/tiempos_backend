@@ -187,6 +187,23 @@ def create_prohibited_by_draw_schedule_branch(request: Request, payload: dict[st
     return {"items": rows}
 
 
+@router.put("/prohibited/by-draw-schedule-branch/{prohibited_draw_schedule_branch_id}")
+def update_prohibited_by_draw_schedule_branch(
+    prohibited_draw_schedule_branch_id: str,
+    request: Request,
+    payload: dict[str, object] = Body(...),
+) -> dict:
+    _require_auth(request)
+    proc_name = _get_proc(
+        settings.prohibited_update_draw_schedule_branch,
+        "Prohibited by branch and draw update stored procedure not configured",
+    )
+    params = _get_payload(request, payload)
+    params["prohibited_draw_schedule_branch_id"] = prohibited_draw_schedule_branch_id
+    _call_proc(proc_name, params)
+    return {"items": []}
+
+
 @router.delete("/prohibited/by-draw-schedule-branch/{draw_schedule_id}/{branch_id}/{prohibited_id}")
 def delete_prohibited_from_draw(
     branch_id: str, draw_schedule_id: str, prohibited_id: str, request: Request
