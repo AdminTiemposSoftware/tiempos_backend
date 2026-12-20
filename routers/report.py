@@ -17,7 +17,7 @@ Rows = list[Row]
 # This cache is process-local; deployments with multiple workers/instances do
 # not share entries and may query once per worker. Use a shared cache only if
 # cross-instance reuse becomes a deployment requirement.
-_CACHE_TTL = timedelta(minutes=5)
+_CACHE_TTL = timedelta(minutes=1)
 _cache: dict[tuple[Any, ...], tuple[datetime, Row]] = {}
 _cache_lock = Lock()
 _inflight_locks: dict[tuple[Any, ...], Lock] = {}
@@ -453,7 +453,8 @@ def _get_cached_base_report(
                     [table("branches", branch_ids), table("draw_schedules", schedule_ids)],
                 ),
                 "prohibited": call_stored_proc_table_vars(
-                    prohibited_proc, params, [table("branches", branch_ids)],
+                    prohibited_proc, params,
+                    [table("branches", branch_ids), table("draw_schedules", schedule_ids)],
                 ),
             }
             for key in ("items", "winners", "prohibited"):
@@ -482,7 +483,7 @@ def get_base_report(
     branch_ids = _parse_ids(branches, "branches")
     schedule_ids = _parse_ids(draw_schedules, "draw_schedules")
     base, cache_hit = _get_cached_base_report(
-        date_from, date_to, branch_ids, schedule_ids, use_cache=False
+        date_from, date_to, branch_ids, schedule_ids, use_cache=True
     )
     numbers, breakdown, devolution_breakdown, totals = _calculate_number_report(
         base["items"], base["winners"], base["prohibited"]
@@ -503,6 +504,7 @@ def get_filtered_report(
     date_from: str,
     date_to: str, branches: str, draw_schedules: str, request: Request,
     grouping_modes: str = Query("date,draw_schedule"),
+    bypass_cache: bool = Query(False),
 ) -> Row:
     _require_auth(request)
     try:
@@ -517,7 +519,9 @@ def get_filtered_report(
     modes = [mode.strip() for mode in grouping_modes.split(",") if mode.strip()]
     if not modes or any(mode not in _VALID_GROUPING_MODES for mode in modes) or len(set(modes)) != len(modes):
         raise HTTPException(status_code=400, detail="grouping_modes contains an invalid or duplicate mode")
-    base, cache_hit = _get_cached_base_report(date_from, date_to, branch_ids, schedule_ids)
+    base, cache_hit = _get_cached_base_report(
+        date_from, date_to, branch_ids, schedule_ids, bypass_cache
+    )
     groups, totals = _calculate_groups(base["items"], base["winners"], base["prohibited"], modes)
     return {
         "groups": groups,
